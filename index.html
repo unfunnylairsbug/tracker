@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Zenith Tracker v5</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      overscroll-behavior-y: contain;
+      -webkit-tap-highlight-color: transparent;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    /* Hardware accelerated multi-gradient framework */
+    .bg-mesh-canvas {
+      background-size: 200% 200%;
+      background-image: radial-gradient(circle at top right, #09090b, #020617);
+      transition: background-image 1.4s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    /* Ripple mechanics */
+    .ripple {
+      position: absolute;
+      border-radius: 50%;
+      transform: scale(0);
+      animation: ripple-effect 0.7s cubic-bezier(0.1, 0.8, 0.3, 1);
+      pointer-events: none;
+    }
+    @keyframes ripple-effect {
+      to {
+        transform: scale(4.5);
+        opacity: 0;
+      }
+    }
+  </style>
+</head>
+<body class="bg-zinc-950 text-zinc-100 min-h-screen flex flex-col justify-between select-none overflow-hidden relative tracking-tight">
+
+  <!-- Full-screen Dynamic Interactive Zone -->
+  <button id="main-tap-zone" class="bg-mesh-canvas absolute inset-0 w-full h-full flex flex-col justify-center p-8 focus:outline-none cursor-pointer overflow-hidden">
+    
+    <!-- Center Core Display Container (Sized down dial area) -->
+    <div class="w-full flex flex-col items-center justify-center flex-grow pointer-events-none relative z-10">
+      <div class="relative flex items-center justify-center">
+        <!-- SVG Progress Track Radial (Scaled to 240px) -->
+        <svg class="absolute w-[240px] h-[240px] -rotate-90 opacity-10 transition-all duration-700" id="progress-svg">
+          <circle cx="120" cy="120" r="112" stroke="currentColor" stroke-width="2.5" fill="transparent" class="text-zinc-800"/>
+          <circle id="progress-bar" cx="120" cy="120" r="112" stroke="currentColor" stroke-width="3" fill="transparent" stroke-dasharray="703.7" stroke-dashoffset="0" class="text-emerald-400 transition-all duration-1000 ease-linear"/>
+        </svg>
+
+        <!-- Dynamic Timer Elements -->
+        <div class="text-center">
+          <div id="timer-display" class="text-6xl font-mono font-bold text-zinc-100 tracking-tighter transition-all duration-500 drop-shadow-2xl">
+            05:00
+          </div>
+          <div id="action-hint" class="text-[9px] font-bold text-zinc-500 mt-4 uppercase tracking-widest transition-colors duration-500">
+            Tap screen to begin
+          </div>
+        </div>
+      </div>
+    </div>
+  </button>
+
+  <!-- SEPARATE TOP NAVIGATION CONTROLS (Floating Side-by-Side on the same Y line) -->
+  <div id="nav-wrapper" class="fixed top-6 left-4 right-4 z-30 flex items-center gap-3 transition-opacity duration-500">
+    <!-- Menu Action Trigger -->
+    <button id="menu-btn" class="p-3.5 bg-zinc-900/40 backdrop-blur-xl rounded-2xl text-zinc-400 hover:text-zinc-200 active:scale-95 transition-all focus:outline-none">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 9h16.5m-16.5 6.75h16.5"></path>
+      </svg>
+    </button>
+
+    <!-- Stats Matrix Panel -->
+    <div id="floating-island" class="flex-grow flex items-center justify-end gap-5 bg-zinc-900/40 backdrop-blur-xl rounded-2xl p-2.5 h-[48px]">
+      <div class="text-right">
+        <div class="text-[8px] text-zinc-500 uppercase font-bold tracking-wider">Started</div>
+        <div id="stat-started" class="text-xs font-mono font-bold text-zinc-300">0</div>
+      </div>
+      <div class="text-right border-l border-zinc-800/40 pl-4">
+        <div class="text-[8px] text-zinc-500 uppercase font-bold tracking-wider">Full Run</div>
+        <div id="stat-completed" class="text-xs font-mono font-bold text-emerald-400">0</div>
+      </div>
+      <div class="text-right border-l border-zinc-800/40 pl-4">
+        <div class="text-[8px] text-zinc-500 uppercase font-bold tracking-wider">Early</div>
+        <div id="stat-early" class="text-xs font-mono font-bold text-cyan-400">0</div>
+      </div>
+      <div class="text-right border-l border-zinc-800/40 pr-2 pl-4">
+        <div class="text-[8px] text-zinc-500 uppercase font-bold tracking-wider">Discard</div>
+        <div id="stat-discard" class="text-xs font-mono font-bold text-rose-400">0</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- FLOATING DISCARD ACTION -->
+  <button id="floating-giveup-btn" class="hidden fixed bottom-8 left-1/2 -translate-x-1/2 z-20 py-3.5 px-8 bg-zinc-900/60 hover:bg-rose-950/20 text-xs text-zinc-400 hover:text-rose-300 rounded-xl font-bold transition-all shadow-2xl tracking-widest uppercase active:scale-95 backdrop-blur-md">
+    Discard Attempt
+  </button>
+
+  <!-- SOLID OPAQUE FULL-SCREEN CONFIG SHEET -->
+  <div id="sidebar" class="fixed inset-0 z-40 bg-zinc-950 translate-x-[-100%] transition-transform duration-500 flex flex-col justify-between p-8">
+    <div class="space-y-10 pt-20">
+      <div>
+        <h2 class="text-2xl font-bold tracking-tight text-zinc-200">Session Setup</h2>
+        <p class="text-xs text-zinc-500 mt-1.5">Tailor countdown lengths and memory state</p>
+      </div>
+
+      <!-- Presets Selector Grid -->
+      <div class="space-y-4">
+        <label class="text-[10px] font-bold uppercase tracking-widest text-zinc-400">Target Track Length</label>
+        <div class="grid grid-cols-3 gap-2">
+          <button data-mins="2" class="interval-preset-btn py-3.5 bg-zinc-900/60 rounded-xl font-mono text-sm font-bold text-zinc-400 transition-all">2m</button>
+          <button data-mins="3" class="interval-preset-btn py-3.5 bg-zinc-900/60 rounded-xl font-mono text-sm font-bold text-zinc-400 transition-all">3m</button>
+          <button data-mins="5" class="interval-preset-btn py-3.5 bg-zinc-900/60 rounded-xl font-mono text-sm font-bold text-zinc-400 transition-all">5m</button>
+        </div>
+        <input type="number" id="custom-min-input" placeholder="Enter custom minutes..." min="1" max="180" class="w-full bg-zinc-900/60 rounded-xl px-4 py-3.5 text-sm font-medium focus:outline-none focus:bg-zinc-900 text-zinc-200 placeholder-zinc-600 transition-colors">
+      </div>
+    </div>
+
+    <!-- Actions -->
+    <div class="space-y-3">
+      <button id="close-sidebar-btn" class="w-full py-4 bg-zinc-900 hover:bg-zinc-800 text-xs font-bold uppercase tracking-widest text-zinc-300 rounded-xl transition-colors">
+        Return to Session
+      </button>
+      <button id="reset-stats" class="w-full py-4 bg-rose-950/10 hover:bg-rose-950/30 text-xs font-bold uppercase tracking-widest text-rose-400/80 rounded-xl transition-colors">
+        Reset Saved Analytics
+      </button>
+    </div>
+  </div>
+
+  <script>
+    let targetMinutes = parseInt(localStorage.getItem('qs_v5_mins')) || 5;
+    let targetSeconds = targetMinutes * 60;
+    const CIRCUMFERENCE = 2 * Math.PI * 112; // 703.7
+    
+    let timeLeft = targetSeconds;
+    let timerInterval = null;
+    let isRunning = false;
+
+    let stats = JSON.parse(localStorage.getItem('qs_v5_stats')) || {
+      started: 0,
+      completed: 0,
+      early: 0,
+      discard: 0
+    };
+
+    // Dark Premium Custom Gradients Array
+    const meshGradients = [
+      'radial-gradient(circle at top right, #022c22, #09090b, #020617)', // Midnight Emerald
+      'radial-gradient(circle at top right, #1e1b4b, #09090b, #020617)', // Indigo Abyss
+      'radial-gradient(circle at top right, #4c0519, #09090b, #020617)', // Crimson Void
+      'radial-gradient(circle at top right, #2e1065, #09090b, #020617)', // Deep Plum
+      'radial-gradient(circle at top right, #111827, #09090b, #030712)'  // Slate Carbon
+    ];
+
+    // DOM Bindings
+    const mainTapZone = document.getElementById('main-tap-zone');
+    const navWrapper = document.getElementById('nav-wrapper');
+    const floatingGiveupBtn = document.getElementById('floating-giveup-btn');
+    const timerDisplay = document.getElementById('timer-display');
+    const progressBar = document.getElementById('progress-bar');
+    const progressSvg = document.getElementById('progress-svg');
+    
+    const menuBtn = document.getElementById('menu-btn');
+    const sidebar = document.getElementById('sidebar');
+    const closeSidebarBtn = document.getElementById('close-sidebar-btn');
+    const resetBtn = document.getElementById('reset-stats');
+    const customMinInput = document.getElementById('custom-min-input');
+    const presetButtons = document.querySelectorAll('.interval-preset-btn');
+    
+    const actionHint = document.getElementById('action-hint');
+    const statStartedDisplay = document.getElementById('stat-started');
+    const statCompletedDisplay = document.getElementById('stat-completed');
+    const statEarlyDisplay = document.getElementById('stat-early');
+    const statDiscardDisplay = document.getElementById('stat-discard');
+
+    function setProgress(percent) {
+      const offset = CIRCUMFERENCE - (percent / 100) * CIRCUMFERENCE;
+      progressBar.style.strokeDashoffset = offset;
+    }
+
+    function updateStatsUI() {
+      statStartedDisplay.textContent = stats.started;
+      statCompletedDisplay.textContent = stats.completed;
+      statEarlyDisplay.textContent = stats.early;
+      statDiscardDisplay.textContent = stats.discard;
+      localStorage.setItem('qs_v5_stats', JSON.stringify(stats));
+    }
+
+    function formatTime(seconds) {
+      const mins = Math.floor(seconds / 60).toString().padStart(2, '0');
+      const secs = (seconds % 60).toString().padStart(2, '0');
+      return `${mins}:${secs}`;
+    }
+
+    // Expanding Pulse Ripple Engine
+    function createRipple(e, colorClass) {
+      const rippleEl = document.createElement('div');
+      rippleEl.className = `ripple ${colorClass}`;
+      
+      const x = e.clientX;
+      const y = e.clientY;
+      
+      rippleEl.style.left = `${x - 40}px`;
+      rippleEl.style.top = `${y - 40}px`;
+      rippleEl.style.width = '80px';
+      rippleEl.style.height = '80px';
+      
+      mainTapZone.appendChild(rippleEl);
+      setTimeout(() => rippleEl.remove(), 700);
+    }
+
+    function updateActiveInterval(mins) {
+      targetMinutes = mins;
+      targetSeconds = mins * 60;
+      timeLeft = targetSeconds;
+      localStorage.setItem('qs_v5_mins', mins);
+      timerDisplay.textContent = formatTime(timeLeft);
+      setProgress(0);
+      highlightActivePreset();
+    }
+
+    function highlightActivePreset() {
+      presetButtons.forEach(btn => {
+        if (parseInt(btn.dataset.mins) === targetMinutes) {
+          btn.className = "interval-preset-btn py-3.5 bg-emerald-500/10 text-emerald-400 rounded-xl font-mono text-sm font-bold transition-all";
+        } else {
+          btn.className = "interval-preset-btn py-3.5 bg-zinc-900/60 text-zinc-400 hover:text-zinc-200 rounded-xl font-mono text-sm font-bold transition-all";
+        }
+      });
+    }
+
+    // Interactive Routing Handles
+    mainTapZone.addEventListener('click', (e) => {
+      if (!isRunning) {
+        createRipple(e, 'bg-emerald-400/10');
+        startQuestion();
+      } else {
+        createRipple(e, 'bg-cyan-400/10');
+        finishQuestionEarly();
+      }
+    });
+
+    floatingGiveupBtn.addEventListener('click', (e) => {
+      e.stopPropagation(); 
+      createRipple(e, 'bg-rose-500/15');
+      giveUpQuestion();
+    });
+
+    menuBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      sidebar.style.transform = "translateX(0)";
+    });
+
+    closeSidebarBtn.addEventListener('click', () => {
+      sidebar.style.transform = "translateX(-100%)";
+    });
+
+    presetButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        updateActiveInterval(parseInt(btn.dataset.mins));
+        customMinInput.value = '';
+      });
+    });
+
+    customMinInput.addEventListener('input', (e) => {
+      const val = parseInt(e.target.value);
+      if (val && val > 0) updateActiveInterval(val);
+    });
+
+    // Timing Logic Engines
+    function startQuestion() {
+      isRunning = true;
+      timeLeft = targetSeconds;
+      timerDisplay.textContent = formatTime(timeLeft);
+      setProgress(100);
+      
+      stats.started++;
+      updateStatsUI();
+
+      // Pick a random luxury gradient option on start
+      const chosenGradient = meshGradients[Math.floor(Math.random() * meshGradients.length)];
+      mainTapZone.style.backgroundImage = chosenGradient;
+
+      progressSvg.classList.remove('opacity-10');
+      progressSvg.classList.add('opacity-100');
+      navWrapper.classList.add('opacity-0', 'pointer-events-none');
+      
+      actionHint.textContent = "Tap to Complete";
+      actionHint.className = "text-[9px] font-bold text-emerald-400/50 mt-4 uppercase tracking-widest";
+      timerDisplay.className = "text-6xl font-mono font-bold text-emerald-400 tracking-tighter transition-all duration-500 drop-shadow-[0_0_20px_rgba(16,185,129,0.1)]";
+      
+      floatingGiveupBtn.classList.remove('hidden');
+
+      timerInterval = setInterval(() => {
+        timeLeft--;
+        timerDisplay.textContent = formatTime(timeLeft);
+        
+        const percentageLeft = (timeLeft / targetSeconds) * 100;
+        setProgress(percentageLeft);
+
+        if (timeLeft <= 15) {
+          progressBar.className = "text-amber-500 transition-all duration-1000 ease-linear";
+          timerDisplay.className = "text-6xl font-mono font-bold text-amber-400 tracking-tighter transition-all duration-500 drop-shadow-[0_0_20px_rgba(245,158,11,0.1)]";
+        }
+
+        if (timeLeft <= 0) {
+          clearInterval(timerInterval);
+          completeFullTime();
+        }
+      }, 1000);
+    }
+
+    function finishQuestionEarly() {
+      clearInterval(timerInterval);
+      isRunning = false;
+      stats.early++;
+      updateStatsUI();
+      setTimeout(resetToIdle, 150);
+    }
+
+    function giveUpQuestion() {
+      clearInterval(timerInterval);
+      isRunning = false;
+      stats.discard++;
+      updateStatsUI();
+      setTimeout(resetToIdle, 150);
+    }
+
+    function completeFullTime() {
+      isRunning = false;
+      stats.completed++;
+      updateStatsUI();
+      playBeepChime();
+      resetToIdle();
+    }
+
+    function playBeepChime() {
+      try {
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc1 = audioCtx.createOscillator();
+        const osc2 = audioCtx.createOscillator();
+        const gainNode = audioCtx.createGain();
+        
+        osc1.connect(gainNode);
+        osc2.connect(gainNode);
+        gainNode.connect(audioCtx.destination);
+        
+        gainNode.gain.setValueAtTime(0.12, audioCtx.currentTime);
+        gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.5);
+        
+        osc1.frequency.setValueAtTime(587.33, audioCtx.currentTime); 
+        osc2.frequency.setValueAtTime(880.00, audioCtx.currentTime + 0.12); 
+        
+        osc1.start();
+        osc2.start(audioCtx.currentTime + 0.12);
+        osc1.stop(audioCtx.currentTime + 0.4);
+        osc2.stop(audioCtx.currentTime + 0.5);
+      } catch(e){}
+    }
+
+    function resetToIdle() {
+      floatingGiveupBtn.classList.add('hidden');
+      progressBar.className = "text-emerald-400 transition-all duration-1000 ease-linear";
+      setProgress(0);
+      
+      mainTapZone.style.backgroundImage = "radial-gradient(circle at top right, #09090b, #020617)";
+      progressSvg.className = "absolute w-[240px] h-[240px] -rotate-90 opacity-10 transition-all duration-700";
+      navWrapper.classList.remove('opacity-0', 'pointer-events-none');
+      
+      actionHint.textContent = "Tap Screen to Start";
+      actionHint.className = "text-[9px] font-bold text-zinc-500 mt-4 uppercase tracking-widest";
+      timerDisplay.className = "text-6xl font-mono font-bold text-zinc-100 tracking-tighter transition-all duration-500 drop-shadow-2xl";
+      timerDisplay.textContent = formatTime(targetSeconds);
+    }
+
+    resetBtn.addEventListener('click', () => {
+      if (confirm('Permanently wipe all session metrics?')) {
+        stats = { started: 0, completed: 0, early: 0, discard: 0 };
+        updateStatsUI();
+        sidebar.style.transform = "translateX(-100%)";
+      }
+    });
+
+    updateStatsUI();
+    updateActiveInterval(targetMinutes);
+  </script>
+</body>
+</html>
